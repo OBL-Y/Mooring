@@ -149,6 +149,7 @@ src-tauri/
 ui/                    Settings window (plain HTML, CSS, JS, no build step)
 scripts/make-icon.swift  Draws the app and tray icons
 scripts/screenshot.swift Renders the Settings screenshots in docs/images
+scripts/update-links.py  Points a release's update file at normal download links
 scripts/winget-manifests.sh, homebrew-cask.sh  Package manager files for a release (see packaging/README.md)
 .github/workflows/     CI (tests on both OSes) and Release (builds installers)
 ```

@@ -94,3 +94,15 @@ jobs:
           releaseDraft: ${{ !contains(github.ref_name, '-') }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}
+
+  # Once both systems have added their part of latest.json.
+  update-links:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Point latest.json at normal download links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/update-links.py "$GITHUB_REF_NAME"
