@@ -28,10 +28,25 @@ jobs:
       - name: Skip until set up
         if: env.WINGET_TOKEN == ''
         run: echo "WINGET_TOKEN isn't set; not submitting to winget."
-      # Opens a pull request on microsoft/winget-pkgs from a fork under OBL-Y.
-      # Only works once the first version has been accepted there.
-      - uses: vedantmgoyal9/winget-releaser@v2
+      # The action can only update a package winget already has, so wait until the
+      # first version (a hand-made pull request) has been accepted.
+      - name: Check that winget has the package
+        id: package
         if: env.WINGET_TOKEN != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/o/OBL-Y/Mooring)"
+          case "$status" in
+            200) echo "exists=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "::notice::OBL-Y.Mooring isn't in winget yet; not submitting $TAG." ;;
+            *) echo "::error::Couldn't check winget-pkgs (HTTP $status)."; exit 1 ;;
+          esac
+      # Opens a pull request on microsoft/winget-pkgs from a fork under OBL-Y.
+      - uses: vedantmgoyal9/winget-releaser@v2
+        if: steps.package.outputs.exists == 'true'
         with:
           identifier: OBL-Y.Mooring
           installers-regex: '_x64-setup\.exe$'

@@ -1,6 +1,6 @@
 [package]
 name = "mooring"
-version = "0.1.0"
+version = "0.1.1"
 description = "Puts your windows back where they were when you redock your laptop."
 authors = ["OBL-Y"]
 license = "MIT"

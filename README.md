@@ -4,7 +4,7 @@ A boat moors at a dock and returns to the same spot, which is what your windows 
 
 Mooring is a free, open-source app for **Windows and macOS** that puts your windows back where they were when you plug your laptop into a dock or unplug it. On Windows it also puts desktop icons back in the order you left them.
 
-> **Status: v0.1.0, the first release.** It has been tested on real docking setups on Windows and macOS. Help is very welcome; see [Contributing](#contributing).
+> **Status: early releases (v0.1).** It has been tested on real docking setups on Windows and macOS. Help is very welcome; see [Contributing](#contributing).
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support%20Mooring-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/obly)
 
