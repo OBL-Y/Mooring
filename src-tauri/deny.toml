@@ -1,0 +1,15 @@
+# cargo-deny: run by .github/workflows/audit.yml.
+
+# Only the systems Mooring ships for, so Linux-only crates (GTK, zbus) that
+# Tauri lists in Cargo.lock don't raise alarms. Add Linux here if it's supported.
+[graph]
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+]
+
+[advisories]
+# Vulnerabilities always fail. Unmaintained crates fail only if Mooring uses
+# them directly; ones deeper down are for Tauri to replace.
+unmaintained = "workspace"

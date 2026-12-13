@@ -1,0 +1,26 @@
+name: Audit
+
+# Checks the Rust dependencies against the RustSec vulnerability database:
+# every Monday, and whenever they change. What's checked is in deny.toml.
+on:
+  schedule:
+    - cron: "17 7 * * 1"
+  push:
+    branches: [main]
+    paths: [src-tauri/Cargo.lock, src-tauri/deny.toml, .github/workflows/audit.yml]
+  pull_request:
+    paths: [src-tauri/Cargo.lock, src-tauri/deny.toml, .github/workflows/audit.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: src-tauri/Cargo.toml
+          command: check advisories

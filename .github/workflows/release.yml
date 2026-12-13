@@ -3,16 +3,37 @@ name: Release
 # Push a tag to build the Windows and macOS installers and attach them to a GitHub release:
 #   v0.1.0-beta.1  -> published pre-release (for testing)
 #   v0.1.0         -> draft release (check, then publish by hand)
+#
+# The signing keys live in the "release" environment, so a build waits for a
+# maintainer to approve it. Actions are pinned to exact commits, because their
+# code runs next to those keys; Dependabot proposes updates.
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
+  check-tag:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Only release code that's on main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "::error::$GITHUB_REF_NAME points at a commit that isn't on main."
+            exit 1
+          }
+
   build:
+    needs: check-tag
+    environment: release
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -23,22 +44,21 @@ jobs:
             args: ""
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
+          toolchain: stable
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
+      # No build cache: a release is built only from this commit's own code.
       - run: npm ci
       # Mac signing, best first:
       # 1. Developer ID (APPLE_* secrets): signed and notarized, no Gatekeeper prompt.
       # 2. Mooring's own certificate (MAC_SIGNING_* secrets): every build has the same
       #    signature, so macOS keeps Accessibility and login-item approval across updates.
-      # 3. Ad-hoc, so macOS offers "Open Anyway" instead of calling the app damaged.
+      # With neither, stop: a build with a throwaway signature would lose both.
       - name: Set up macOS signing
         if: matrix.platform == 'macos-latest'
         shell: bash
@@ -73,17 +93,17 @@ jobs:
             echo "APPLE_SIGNING_IDENTITY=Mooring Code Signing" >> "$GITHUB_ENV"
             echo "Signing with Mooring's own certificate"
           else
-            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
-            echo "No signing secrets set; ad-hoc signing"
+            echo "::error::No Mac signing certificate is set in the release environment."
+            exit 1
           fi
-      - uses: tauri-apps/tauri-action@v1
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Signs the update files and latest.json that the in-app updater downloads.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          tagName: ${{ github.ref_name }}
           releaseName: Mooring ${{ github.ref_name }}
           releaseBody: |
             See the assets below to download and install Mooring.
@@ -98,10 +118,11 @@ jobs:
   # Once both systems have added their part of latest.json.
   update-links:
     needs: build
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Point latest.json at normal download links
         env:
           GH_TOKEN: ${{ github.token }}

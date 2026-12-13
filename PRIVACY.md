@@ -34,7 +34,7 @@ To stop the automatic checks, turn off **Check for updates automatically** in Mo
 
 ## Third parties
 
-Mooring is built with open-source components, including [Tauri](https://tauri.app). None of them send data anywhere. Downloads and updates are hosted by [GitHub](https://github.com), and Windows releases are code-signed through [SignPath](https://signpath.org); signing happens when a release is built and involves no data about users.
+Mooring is built with open-source components, including [Tauri](https://tauri.app). None of them send data anywhere. Downloads and updates are hosted by [GitHub](https://github.com). Releases are signed while they're being built, which involves no data about users.
 
 ## Changes and contact
 

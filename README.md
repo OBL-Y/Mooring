@@ -175,9 +175,10 @@ Reporting bugs, testing on your own setup and spreading the word help just as mu
 For maintainers:
 
 1. Update the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
-2. Commit, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-3. The **Release** workflow builds the Windows installer and a universal macOS DMG and attaches them to a **draft** release.
-4. Download and test both installers, then publish the release.
+2. Commit and push to `main`, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`. A tag on a commit that isn't on `main` is refused.
+3. On the **Actions** tab, open the Release run and approve it (**Review deployments** › **release**). The signing keys can't be used until you do, so check that the tag is one you made.
+4. The **Release** workflow builds the Windows installer and a universal macOS DMG and attaches them to a **draft** release.
+5. Download and test both installers, then publish the release.
 
 For test builds, use a tag with a suffix, such as `v0.1.0-beta.1`. These are published straight away as a **pre-release**, so testers can download the installers without signing in.
 
@@ -185,11 +186,13 @@ For test builds, use a tag with a suffix, such as `v0.1.0-beta.1`. These are pub
 
 Every release includes signed update files and a `latest.json`. The app checks `https://github.com/OBL-Y/Mooring/releases/latest/download/latest.json`, which GitHub points at the newest **published, non-pre-release** release. So publishing a release is what sends the update to everyone, and drafts and betas never do. The app only offers an update when that release's version number is higher than its own, so bump the version for every release.
 
-The update files are signed with a private key that must be set as the repository secret `TAURI_SIGNING_PRIVATE_KEY` (with `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key has a password). Without it, the Release workflow fails. The matching public key is in `src-tauri/tauri.conf.json`. Keep a backup of the private key somewhere safe: if it's lost, existing installs can't be updated and people have to reinstall by hand.
+All signing keys are secrets of the `release` environment (**Settings › Environments › release**), not of the repository.
 
-Mac builds are signed with Mooring's own self-signed certificate ("Mooring Code Signing"), from the repository secrets `MAC_SIGNING_CERTIFICATE` (the `.p12` file, base64-encoded) and `MAC_SIGNING_CERTIFICATE_PASSWORD`. Because every build carries the same signature, macOS keeps Mooring's Accessibility and login-item approval when it updates. Keep a backup of the certificate: a new one means everyone has to allow Accessibility again once.
+The update files are signed with a private key that must be set as the secret `TAURI_SIGNING_PRIVATE_KEY` (with `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key has a password). Without it, the Release workflow fails. The matching public key is in `src-tauri/tauri.conf.json`. Keep a backup of the private key somewhere safe: if it's lost, existing installs can't be updated and people have to reinstall by hand.
 
-To sign and notarize with an Apple Developer ID instead (which also removes the **Open Anyway** step), add these repository secrets: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID`. For Windows signing, see the [Tauri Windows signing guide](https://v2.tauri.app/distribute/sign/windows/).
+Mac builds are signed with Mooring's own self-signed certificate ("Mooring Code Signing"), from the secrets `MAC_SIGNING_CERTIFICATE` (the `.p12` file, base64-encoded) and `MAC_SIGNING_CERTIFICATE_PASSWORD`. Because every build carries the same signature, macOS keeps Mooring's Accessibility and login-item approval when it updates. Keep a backup of the certificate: a new one means everyone has to allow Accessibility again once. Without it, the Release workflow fails.
+
+To sign and notarize with an Apple Developer ID instead (which also removes the **Open Anyway** step), add these secrets: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID`. For Windows signing, see the [Tauri Windows signing guide](https://v2.tauri.app/distribute/sign/windows/).
 
 ## Privacy
 
@@ -205,6 +208,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 How releases are made:
 
 - Every release is built by GitHub Actions ([release.yml](.github/workflows/release.yml)) from a tag in this repository. Nothing is built or signed on a personal computer.
+- Every release build waits for an approver (below) before it can use the signing keys.
 - Only code merged into `main` is released. Changes from anyone outside the team arrive as pull requests and are reviewed before merging.
 
 Team roles:

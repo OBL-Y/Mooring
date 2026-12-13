@@ -45,7 +45,7 @@ jobs:
             *) echo "::error::Couldn't check winget-pkgs (HTTP $status)."; exit 1 ;;
           esac
       # Opens a pull request on microsoft/winget-pkgs from a fork under OBL-Y.
-      - uses: vedantmgoyal9/winget-releaser@v2
+      - uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         if: steps.package.outputs.exists == 'true'
         with:
           identifier: OBL-Y.Mooring
@@ -63,9 +63,9 @@ jobs:
       - name: Skip until set up
         if: env.HOMEBREW_TAP_TOKEN == ''
         run: echo "HOMEBREW_TAP_TOKEN isn't set; not updating the Homebrew tap."
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.HOMEBREW_TAP_TOKEN != ''
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.HOMEBREW_TAP_TOKEN != ''
         with:
           repository: OBL-Y/homebrew-mooring
