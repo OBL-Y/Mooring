@@ -32,7 +32,10 @@ const data = {
   get_update: { current_version: "0.1.0", checking: false, installing: false, available_version: null,
                 checked_at: now - 2 * 3600, error: null },
 };
-window.__TAURI__ = { core: { invoke: async (cmd) => structuredClone(data[cmd]) } };
+window.__TAURI__ = {
+  core: { invoke: async (cmd) => structuredClone(data[cmd]) },
+  window: { getCurrentWindow: () => ({ isVisible: async () => true }) },
+};
 """
 // An off-screen web view doesn't animate, so switches would stop mid-transition.
 let noTransitions = "document.head.insertAdjacentHTML('beforeend', '<style>*{transition:none!important}</style>');"

@@ -1,14 +1,16 @@
 mod diagnostics;
 mod engine;
+mod files;
 mod late;
 mod login;
 mod model;
 mod platform;
 mod settings;
 mod store;
+mod titles;
 mod updater;
 
-use engine::{Engine, RestoreReport, Status};
+use engine::{now_secs, Engine, RestoreReport, Status};
 use serde::{Deserialize, Serialize};
 use settings::Settings;
 use std::sync::Arc;
@@ -22,8 +24,8 @@ use login::AUTOSTART_ARG;
 
 /// How long after start-up to wait before the first update check, so the network is up.
 const FIRST_UPDATE_CHECK: Duration = Duration::from_secs(15);
-/// How often a long-running Mooring looks for updates again.
-const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+/// How often to see whether the daily update check is due.
+const UPDATE_CHECK_POLL: Duration = Duration::from_secs(10 * 60);
 
 #[cfg(target_os = "macos")]
 const LOGIN_LABEL: &str = "Open at Login";
@@ -106,10 +108,10 @@ fn update_settings(
     engine: State<'_, Arc<Engine>>,
     view: SettingsView,
 ) -> Result<SettingsView, String> {
+    engine.set_settings(view.settings)?;
     if login::is_enabled(&app) != view.launch_at_login {
         set_launch_at_login(&app, view.launch_at_login)?;
     }
-    engine.set_settings(view.settings)?;
     sync_tray(&app);
     Ok(settings_view(&app, &engine))
 }
@@ -315,6 +317,15 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Puts unexpected errors in the log, where Export Diagnostics picks them up.
+fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("unexpected error: {info}");
+        default(info);
+    }));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Must be first: a second launch (e.g. the desktop icon) just opens Settings.
@@ -339,19 +350,22 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            log_panics();
+
             let dir = app.path().app_data_dir()?;
-            let (settings, first_run) = Settings::load(&dir);
+            let loaded = Settings::load(&dir);
+            let first_run = loaded.first_run;
             if first_run {
                 // Run at startup is on by default; it can be turned off in the tray or Settings.
                 if let Err(e) = set_launch_at_login(app.handle(), true) {
                     log::warn!("could not enable launch at login: {e}");
                 }
-                let _ = settings.save(&dir);
-            } else {
-                login::migrate(app.handle());
+                if let Err(e) = loaded.settings.save(&dir) {
+                    log::error!("{e}");
+                }
             }
 
-            let engine = Engine::new(dir, settings);
+            let engine = Engine::new(dir, loaded);
             engine.start();
             app.manage(Arc::clone(&engine));
             app.manage(Updates::default());
@@ -362,10 +376,11 @@ pub fn run() {
             std::thread::spawn(move || {
                 std::thread::sleep(FIRST_UPDATE_CHECK);
                 loop {
-                    if engine.settings().check_for_updates {
+                    let due = handle.state::<Updates>().check_due(now_secs());
+                    if due && engine.settings().check_for_updates {
                         tauri::async_runtime::block_on(run_update_check(&handle, true));
                     }
-                    std::thread::sleep(UPDATE_CHECK_INTERVAL);
+                    std::thread::sleep(UPDATE_CHECK_POLL);
                 }
             });
 

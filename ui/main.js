@@ -123,6 +123,8 @@ async function refresh() {
   const status = await invoke("get_status");
   $("current").textContent = status.current_label || "Looking at your displays…";
   $("permission").hidden = status.has_permission;
+  $("problem").hidden = !status.problem;
+  $("problem-text").textContent = status.problem || "";
   $("icons-row").hidden = !status.supports_icons;
   $("login-title").textContent = status.platform === "macos" ? "Open at login" : "Run at startup";
   if (status.platform === "macos") {
@@ -184,4 +186,8 @@ window.addEventListener("focus", () => { loadSettings(); refresh(); });
 
 loadSettings();
 refresh();
-setInterval(refresh, 3000);
+// No need to keep up to date while the window is closed to the tray.
+const settingsWindow = window.__TAURI__.window.getCurrentWindow();
+setInterval(async () => {
+  if (await settingsWindow.isVisible()) refresh();
+}, 3000);

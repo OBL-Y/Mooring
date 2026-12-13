@@ -75,14 +75,14 @@ body:
     attributes:
       label: Logs
       description: |
-        Attach the latest log file or paste the lines from around the time it went wrong.
+        Easiest: click **Export Diagnostics** in Mooring's Settings and attach the zip in the box below this one. It leaves out window titles, file names and your user name.
+        Or paste the lines from around the time it went wrong.
         Windows: `%LOCALAPPDATA%\io.github.obl-y.mooring\logs`
         macOS: `~/Library/Logs/io.github.obl-y.mooring`
-        Logs can include window titles, so check them for anything private first.
       render: text
 
   - type: textarea
     id: extra
     attributes:
       label: Anything else
-      description: Screenshots, `layouts.json` (check it for private window titles first), or other details.
+      description: Screenshots, the zip from **Export Diagnostics** in Mooring's Settings, or other details.

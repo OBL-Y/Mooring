@@ -103,6 +103,7 @@ Open Settings from the tray or menu bar icon, or launch Mooring again (for examp
 
 ### Known limits
 
+- Layouts you haven't used for six months are forgotten. **Lock** a layout to keep it for good.
 - macOS doesn't let apps place desktop icons, so the icon option only exists on Windows.
 - Full-screen macOS windows have their own Space, so Mooring leaves them alone.
 - Windows on other virtual desktops (Windows) are restored in place on their own desktop. Mooring can't move windows from one desktop to another: Windows only lets apps do that with their own windows.
@@ -119,14 +120,14 @@ Mooring is a [Tauri 2](https://v2.tauri.app) app: a Rust back end, a small HTML/
 1. **Watch the screens.** Once a second, Mooring reads the list of connected screens and builds a fingerprint from each screen's hardware id and position. Each fingerprint is one "display setup".
 2. **Save.** While the setup is unchanged, it saves every app window's position, size and state every 5 seconds. Windows are only written to disk when something actually moved.
 3. **Notice a change.** When the fingerprint changes, saving stops immediately, so the windows the OS just shuffled don't overwrite the good layout.
-4. **Restore.** After the settle delay, it matches saved windows to open windows: by window id first, then by app and title, then by app. It moves each one, waits a moment, and retries any that didn't land.
+4. **Restore.** After the settle delay, it matches saved windows to open windows: by window id first, then by app and title, then by app. (Titles are only ever saved as scrambled fingerprints.) It moves each one, waits a moment, and retries any that didn't land.
 
 How each OS does it:
 
 | | Windows | macOS |
 | --- | --- | --- |
 | Screens | `EnumDisplayMonitors`, with EDID-based ids from `EnumDisplayDevices` | `CGGetActiveDisplayList` |
-| Reading and moving windows | `EnumWindows`, `GetWindowPlacement`, `SetWindowPlacement` | Accessibility API (`AXUIElement`) |
+| Reading and moving windows | `EnumWindows`, `GetWindowPlacement`, `SetWindowPlacement` | Accessibility API (`AXUIElement`), plus one undocumented but long-stable call for window ids |
 | Desktop icons | The desktop's `IFolderView` (shell COM) | Not possible |
 | Run at login | Per-user `Run` registry key | LaunchAgent in `~/Library/LaunchAgents`, with its approval checked through `SMAppService` |
 | Installer | NSIS (per-user or per-machine) | DMG |
@@ -140,6 +141,8 @@ src-tauri/
     engine.rs          Watch / save / restore loop
     model.rs           Data types, display fingerprint, window matching (+ unit tests)
     store.rs           Saved layouts (layouts.json)
+    files.rs           Safe reading and writing of Mooring's JSON files
+    titles.rs          Scrambles window titles before they're saved
     settings.rs        Settings (settings.json)
     platform/
       windows.rs       Win32 + desktop icons

@@ -2,7 +2,11 @@
 //! IFolderView (the desktop's folder view) for desktop icon positions.
 
 use crate::model::{Display, IconState, WinState, WindowState};
-use std::ffi::c_void;
+use std::ffi::{c_void, OsString};
+use std::os::windows::ffi::OsStringExt;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use windows::core::{Interface, BOOL, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
@@ -13,6 +17,9 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IServiceProvider, CLSCTX_ALL,
     CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
+};
+use windows::Win32::System::SystemInformation::{
+    GetLocalTime, GetSystemDirectoryW, GetWindowsDirectoryW,
 };
 use windows::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -299,8 +306,8 @@ pub fn apply(target: &WindowState, current: &WindowState) -> Result<(), String> 
         wp.rcNormalPosition = RECT {
             left: target.x,
             top: target.y,
-            right: target.x + target.width,
-            bottom: target.y + target.height,
+            right: target.x.saturating_add(target.width),
+            bottom: target.y.saturating_add(target.height),
         };
         match target.state {
             WinState::Maximized => {
@@ -461,3 +468,45 @@ pub fn has_permission() -> bool {
 }
 
 pub fn request_permission() {}
+
+// ---------- Diagnostics ----------
+
+/// Local date and time for a file name.
+pub fn timestamp() -> Option<String> {
+    let t = unsafe { GetLocalTime() };
+    Some(format!(
+        "{:04}-{:02}-{:02} {:02}{:02}{:02}",
+        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
+    ))
+}
+
+/// A folder Windows names itself, so another program can't stand in for a
+/// system tool by being earlier in the search path.
+fn system_folder(read: unsafe fn(Option<&mut [u16]>) -> u32) -> Option<PathBuf> {
+    let mut buf = [0u16; 512];
+    let n = unsafe { read(Some(&mut buf)) } as usize;
+    (n > 0 && n < buf.len()).then(|| OsString::from_wide(&buf[..n]).into())
+}
+
+pub fn os_version() -> String {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    system_folder(GetSystemDirectoryW)
+        .and_then(|dir| {
+            Command::new(dir.join("cmd.exe"))
+                .args(["/D", "/C", "ver"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .ok()
+        })
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
+}
+
+/// Shows a file selected in Explorer.
+pub fn reveal(path: &Path) -> std::io::Result<()> {
+    let folder = system_folder(GetWindowsDirectoryW).ok_or(std::io::ErrorKind::NotFound)?;
+    Command::new(folder.join("explorer.exe"))
+        .arg(format!("/select,{}", path.display()))
+        .spawn()?;
+    Ok(())
+}

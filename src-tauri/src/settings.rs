@@ -1,3 +1,4 @@
+use crate::files::{self, Loaded};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -38,28 +39,85 @@ impl Default for Settings {
     }
 }
 
+pub struct LoadedSettings {
+    pub settings: Settings,
+    /// No settings file existed yet.
+    pub first_run: bool,
+    /// Something to tell the person, shown in Settings.
+    pub problem: Option<String>,
+}
+
 impl Settings {
     pub fn path(dir: &Path) -> PathBuf {
         dir.join("settings.json")
     }
 
-    /// Loads settings. The flag is true when no settings file existed (first run).
-    pub fn load(dir: &Path) -> (Self, bool) {
-        match std::fs::read_to_string(Self::path(dir)) {
-            Ok(text) => (serde_json::from_str(&text).unwrap_or_default(), false),
-            Err(_) => (Self::default(), true),
+    pub fn load(dir: &Path) -> LoadedSettings {
+        let (settings, first_run, problem) = match files::read_json::<Self>(&Self::path(dir)) {
+            Loaded::Read(settings) => (settings.clamp(), false, None),
+            Loaded::Missing => (Self::default(), true, None),
+            // Not a first run: don't turn things back on that were turned off.
+            Loaded::Damaged(_) => (
+                Self::default(),
+                false,
+                Some("Your settings couldn't be read, so Mooring is using the defaults.".into()),
+            ),
+        };
+        LoadedSettings {
+            settings,
+            first_run,
+            problem,
         }
     }
 
     pub fn save(&self, dir: &Path) -> Result<(), String> {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(Self::path(dir), text).map_err(|e| e.to_string())
+        files::write_json(&Self::path(dir), self)
     }
 
     pub fn clamp(mut self) -> Self {
         self.settle_delay_secs = self.settle_delay_secs.clamp(1, 30);
         self.snapshot_interval_secs = self.snapshot_interval_secs.clamp(2, 300);
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::files::TestDir;
+
+    #[test]
+    fn saves_and_loads() {
+        let dir = TestDir::new();
+        assert!(Settings::load(&dir.0).first_run);
+        let settings = Settings {
+            auto_restore: false,
+            settle_delay_secs: 8,
+            ..Settings::default()
+        };
+        settings.save(&dir.0).unwrap();
+        let loaded = Settings::load(&dir.0);
+        assert!(!loaded.first_run && loaded.problem.is_none());
+        assert!(!loaded.settings.auto_restore);
+        assert_eq!(loaded.settings.settle_delay_secs, 8);
+    }
+
+    #[test]
+    fn a_damaged_file_is_kept_and_is_not_a_first_run() {
+        let dir = TestDir::new();
+        std::fs::write(Settings::path(&dir.0), "{\"auto_restore\": fal").unwrap();
+        let loaded = Settings::load(&dir.0);
+        assert!(!loaded.first_run);
+        assert!(loaded.problem.is_some());
+        assert_eq!(dir.damaged().len(), 1);
+    }
+
+    #[test]
+    fn fills_in_missing_settings_and_limits_odd_ones() {
+        let dir = TestDir::new();
+        std::fs::write(Settings::path(&dir.0), r#"{"settle_delay_secs": 9999}"#).unwrap();
+        let settings = Settings::load(&dir.0).settings;
+        assert_eq!(settings.settle_delay_secs, 30);
+        assert!(settings.auto_restore);
     }
 }

@@ -30,6 +30,8 @@ pub struct WindowState {
     pub pid: u32,
     /// Executable path on Windows, application name on macOS.
     pub app: String,
+    /// As read from the screen by the platform code; a fingerprint everywhere else
+    /// (see `titles.rs`).
     pub title: String,
     /// Window class on Windows, AX subrole on macOS.
     pub class: String,
@@ -52,6 +54,13 @@ impl WindowState {
             && (self.width - other.width).abs() <= TOLERANCE
             && (self.height - other.height).abs() <= TOLERANCE
     }
+
+    /// False for sizes no real window has, as a damaged file might hold.
+    /// Positions can be anything: screens left of or above the main one are negative.
+    pub fn has_usable_size(&self) -> bool {
+        const MAX: i32 = 100_000;
+        (1..=MAX).contains(&self.width) && (1..=MAX).contains(&self.height)
+    }
 }
 
 /// A desktop icon and its position (Windows only).
@@ -71,6 +80,9 @@ pub struct Layout {
     pub display_count: usize,
     /// Unix seconds when the layout last changed.
     pub saved_at: u64,
+    /// Unix seconds when this display setup was last in use, to the day.
+    #[serde(default)]
+    pub last_used: u64,
     /// When pinned, automatic snapshots stop overwriting this layout.
     #[serde(default)]
     pub pinned: bool,

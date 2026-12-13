@@ -15,6 +15,8 @@ struct Inner {
     installing: bool,
     available: Option<Update>,
     checked_at: u64,
+    /// The last check didn't reach the server.
+    check_failed: bool,
     error: Option<String>,
     /// The version Settings was last opened for, so each update is announced once.
     announced: Option<String>,
@@ -56,6 +58,12 @@ impl Updates {
         self.lock().available.as_ref().map(|u| u.version.clone())
     }
 
+    /// Whether it's time for the next automatic check.
+    pub fn check_due(&self, now: u64) -> bool {
+        let inner = self.lock();
+        is_due(now, inner.checked_at, inner.check_failed)
+    }
+
     /// True the first time it's called for a given version.
     pub fn first_announcement(&self, version: &str) -> bool {
         let mut inner = self.lock();
@@ -65,6 +73,14 @@ impl Updates {
         inner.announced = Some(version.to_string());
         true
     }
+}
+
+/// Once a day, or an hour after a check that failed. Goes by the clock, so time
+/// spent asleep counts. A clock set back doesn't hold checks up.
+fn is_due(now: u64, checked_at: u64, failed: bool) -> bool {
+    const HOUR: u64 = 60 * 60;
+    let wait = if failed { HOUR } else { 24 * HOUR };
+    now < checked_at || now - checked_at >= wait
 }
 
 /// Asks the release server whether a newer version exists.
@@ -87,6 +103,7 @@ pub async fn check(app: &AppHandle) -> Result<Option<String>, String> {
     let mut inner = updates.lock();
     inner.checking = false;
     inner.checked_at = now_secs();
+    inner.check_failed = result.is_err();
     match result {
         Ok(update) => {
             inner.error = None;
@@ -131,4 +148,21 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
         return Err(e.to_string());
     }
     app.restart();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_daily_and_retries_failures_sooner() {
+        const HOUR: u64 = 3600;
+        let t = 1_800_000_000;
+        assert!(is_due(t, 0, false)); // never checked
+        assert!(!is_due(t + 23 * HOUR, t, false));
+        assert!(is_due(t + 24 * HOUR, t, false));
+        assert!(!is_due(t + HOUR - 1, t, true));
+        assert!(is_due(t + HOUR, t, true));
+        assert!(is_due(t - 5, t, false)); // clock set back
+    }
 }

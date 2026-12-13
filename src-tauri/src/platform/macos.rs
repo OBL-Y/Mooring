@@ -15,6 +15,8 @@ use core_graphics::window::{
 };
 use std::collections::BTreeMap;
 use std::ffi::c_void;
+use std::path::Path;
+use std::process::Command;
 
 pub const NAME: &str = "macos";
 /// Finder owns desktop icon placement and offers no API to set it.
@@ -47,6 +49,7 @@ extern "C" {
     fn AXIsProcessTrusted() -> u8;
     fn AXIsProcessTrustedWithOptions(options: CFDictionaryRef) -> u8;
     // Private but stable for many years; used by most window managers to get a window's id.
+    // If a future macOS drops it, ids read as 0 and `apply` goes by position instead.
     fn _AXUIElementGetWindow(el: AXUIElementRef, id: *mut u32) -> AXError;
     static kAXTrustedCheckOptionPrompt: CFStringRef;
 }
@@ -111,25 +114,23 @@ fn size_attr(el: AXUIElementRef) -> Option<CGSize> {
     (ok != 0).then_some(s)
 }
 
+fn ax_value(kind: u32, value: *const c_void) -> Result<CFType, String> {
+    let v = unsafe { AXValueCreate(kind, value) };
+    if v.is_null() {
+        return Err("could not make an Accessibility value".into());
+    }
+    Ok(unsafe { CFType::wrap_under_create_rule(v) })
+}
+
 fn set_position(el: AXUIElementRef, x: i32, y: i32) -> Result<(), String> {
     let p = CGPoint::new(x as f64, y as f64);
-    let v = unsafe {
-        CFType::wrap_under_create_rule(AXValueCreate(
-            AX_VALUE_CGPOINT,
-            &p as *const _ as *const c_void,
-        ))
-    };
+    let v = ax_value(AX_VALUE_CGPOINT, &p as *const _ as *const c_void)?;
     set_attr(el, "AXPosition", v.as_CFTypeRef())
 }
 
 fn set_size(el: AXUIElementRef, w: i32, h: i32) -> Result<(), String> {
     let s = CGSize::new(w as f64, h as f64);
-    let v = unsafe {
-        CFType::wrap_under_create_rule(AXValueCreate(
-            AX_VALUE_CGSIZE,
-            &s as *const _ as *const c_void,
-        ))
-    };
+    let v = ax_value(AX_VALUE_CGSIZE, &s as *const _ as *const c_void)?;
     set_attr(el, "AXSize", v.as_CFTypeRef())
 }
 
@@ -137,10 +138,13 @@ fn set_size(el: AXUIElementRef, w: i32, h: i32) -> Result<(), String> {
 struct AppElement(CFType);
 
 impl AppElement {
-    fn new(pid: u32) -> Self {
+    fn new(pid: u32) -> Option<Self> {
         let el = unsafe { AXUIElementCreateApplication(pid as i32) };
+        if el.is_null() {
+            return None;
+        }
         unsafe { AXUIElementSetMessagingTimeout(el, 0.5) };
-        Self(unsafe { CFType::wrap_under_create_rule(el) })
+        Some(Self(unsafe { CFType::wrap_under_create_rule(el) }))
     }
 
     /// The app's windows as AX elements (kept alive by the returned array).
@@ -252,7 +256,9 @@ pub fn windows() -> Vec<WindowState> {
     }
     let mut out = Vec::new();
     for (pid, info) in window_owners() {
-        let app = AppElement::new(pid);
+        let Some(app) = AppElement::new(pid) else {
+            continue;
+        };
         for w in app.windows() {
             let el = w.as_CFTypeRef();
             let subrole = string_attr(el, "AXSubrole");
@@ -298,18 +304,29 @@ pub fn existing_windows() -> std::collections::HashSet<u64> {
         .collect()
 }
 
+/// Whether a window is exactly where `state` was read.
+fn is_at(el: AXUIElementRef, state: &WindowState) -> bool {
+    let (Some(pos), Some(size)) = (point_attr(el), size_attr(el)) else {
+        return false;
+    };
+    (pos.x.round() as i32, pos.y.round() as i32) == (state.x, state.y)
+        && (size.width.round() as i32, size.height.round() as i32) == (state.width, state.height)
+}
+
 pub fn apply(target: &WindowState, current: &WindowState) -> Result<(), String> {
-    let app = AppElement::new(current.pid);
+    let app = AppElement::new(current.pid).ok_or("app has quit")?;
     let windows = app.windows();
-    let w = windows
-        .iter()
-        .find(|w| current.id != 0 && window_id(w.as_CFTypeRef()) == current.id)
-        .or_else(|| {
-            windows
-                .iter()
-                .find(|w| string_attr(w.as_CFTypeRef(), "AXTitle") == current.title)
-        })
-        .ok_or("window has closed")?;
+    let w = if current.id != 0 {
+        windows
+            .iter()
+            .find(|w| window_id(w.as_CFTypeRef()) == current.id)
+    } else {
+        // macOS gave no id, so go by where the window is, and only if that
+        // leaves no doubt: moving the wrong window is worse than moving none.
+        let mut there = windows.iter().filter(|w| is_at(w.as_CFTypeRef(), current));
+        there.next().filter(|_| there.next().is_none())
+    }
+    .ok_or("window has closed")?;
     let el = w.as_CFTypeRef();
 
     let minimized = current.state == WinState::Minimized;
@@ -336,7 +353,9 @@ pub fn set_stacking(front_to_back: &[WindowState]) -> usize {
         if target.state == WinState::Minimized || target.id == 0 {
             continue;
         }
-        let app = AppElement::new(target.pid);
+        let Some(app) = AppElement::new(target.pid) else {
+            continue;
+        };
         let windows = app.windows();
         let Some(w) = windows
             .iter()
@@ -379,4 +398,30 @@ pub fn request_permission() {
     let options =
         CFDictionary::from_CFType_pairs(&[(key.as_CFType(), CFBoolean::true_value().as_CFType())]);
     unsafe { AXIsProcessTrustedWithOptions(options.as_concrete_TypeRef()) };
+}
+
+/// Local date and time for a file name.
+pub fn timestamp() -> Option<String> {
+    command_output(Command::new("/bin/date").arg("+%Y-%m-%d %H%M%S"))
+}
+
+pub fn os_version() -> String {
+    let get = |what| command_output(Command::new("/usr/bin/sw_vers").arg(what)).unwrap_or_default();
+    format!(
+        "macOS {} ({})",
+        get("-productVersion"),
+        get("-buildVersion")
+    )
+}
+
+/// Shows a file selected in Finder.
+pub fn reveal(path: &Path) -> std::io::Result<()> {
+    Command::new("/usr/bin/open").arg("-R").arg(path).spawn()?;
+    Ok(())
+}
+
+fn command_output(command: &mut Command) -> Option<String> {
+    let output = command.output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!text.is_empty()).then_some(text)
 }

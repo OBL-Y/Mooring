@@ -16,7 +16,7 @@ The most useful thing right now is testing on real hardware. Try Mooring with yo
 - **What happened, and what you expected.** Which windows went to the wrong place, if any.
 - **The log.** It's on Windows in `%LOCALAPPDATA%\io.github.obl-y.mooring\logs`, and on macOS in `~/Library/Logs/io.github.obl-y.mooring`.
 
-If it's about where windows ended up, the saved layouts help too: `layouts.json` in `%APPDATA%\io.github.obl-y.mooring` (Windows) or `~/Library/Application Support/io.github.obl-y.mooring` (macOS). It includes window titles, so check it for anything private before attaching it.
+The easiest way to attach the logs and saved layouts is **Export Diagnostics** in Mooring's Settings. It leaves out window titles, desktop file names and your user name. The original `layouts.json` doesn't, so please don't attach that one directly.
 
 ## Asking a question
 

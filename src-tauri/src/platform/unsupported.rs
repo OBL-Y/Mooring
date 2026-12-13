@@ -1,4 +1,5 @@
 use crate::model::{Display, IconState, WindowState};
+use std::path::Path;
 
 pub const NAME: &str = "other";
 pub const SUPPORTS_ICONS: bool = false;
@@ -30,3 +31,12 @@ pub fn has_permission() -> bool {
     true
 }
 pub fn request_permission() {}
+pub fn timestamp() -> Option<String> {
+    None
+}
+pub fn os_version() -> String {
+    std::env::consts::OS.into()
+}
+pub fn reveal(_path: &Path) -> std::io::Result<()> {
+    Ok(())
+}

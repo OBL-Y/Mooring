@@ -1,22 +1,30 @@
 use crate::late::LateWatch;
 use crate::model::{display_key, display_label, pair_windows, Layout, WindowState};
 use crate::platform;
-use crate::settings::Settings;
+use crate::settings::{LoadedSettings, Settings};
 use crate::store::Store;
+use crate::titles::Titles;
 use serde::Serialize;
 use std::collections::HashSet;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const POLL: Duration = Duration::from_millis(1000);
 const RETRY_DELAY: Duration = Duration::from_millis(600);
+/// How long to wait before carrying on after an internal error.
+const CRASH_PAUSE: Duration = Duration::from_secs(30);
+const CHANGING: &str = "Displays are changing; try again in a moment";
 
 /// Watches the display setup, keeps a layout snapshot for each setup,
 /// and restores the matching layout when the setup changes.
 pub struct Engine {
     data_dir: PathBuf,
     settings: Mutex<Settings>,
+    /// Why the saved settings couldn't be used, if they couldn't.
+    settings_problem: Mutex<Option<String>>,
+    titles: Titles,
     store: Mutex<Store>,
     track: Mutex<Track>,
     /// Held while snapshotting or restoring so the two never overlap.
@@ -66,6 +74,8 @@ pub struct Status {
     pub current_label: String,
     pub last_event: String,
     pub last_event_at: u64,
+    /// Something the person should know about their saved data.
+    pub problem: Option<String>,
     pub layouts: Vec<LayoutSummary>,
 }
 
@@ -81,11 +91,14 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Engine {
-    pub fn new(data_dir: PathBuf, settings: Settings) -> Arc<Self> {
+    pub fn new(data_dir: PathBuf, loaded: LoadedSettings) -> Arc<Self> {
+        let titles = Titles::open(&data_dir);
         Arc::new(Self {
-            store: Mutex::new(Store::open(data_dir.clone())),
+            store: Mutex::new(Store::open(data_dir.clone(), &titles, now_secs())),
+            titles,
             data_dir,
-            settings: Mutex::new(settings),
+            settings: Mutex::new(loaded.settings),
+            settings_problem: Mutex::new(loaded.problem),
             track: Mutex::new(Track::default()),
             busy: Mutex::new(()),
             late: Mutex::new(None),
@@ -97,7 +110,11 @@ impl Engine {
         std::thread::Builder::new()
             .name("mooring-engine".into())
             .spawn(move || loop {
-                engine.tick();
+                // An unexpected error is logged (see `log_panics`) and skipped,
+                // so Mooring keeps looking after windows.
+                if catch_unwind(AssertUnwindSafe(|| engine.tick())).is_err() {
+                    std::thread::sleep(CRASH_PAUSE);
+                }
                 std::thread::sleep(POLL);
             })
             .expect("failed to start engine thread");
@@ -111,7 +128,13 @@ impl Engine {
         let settings = settings.clamp();
         settings.save(&self.data_dir)?;
         *lock(&self.settings) = settings.clone();
+        *lock(&self.settings_problem) = None;
         Ok(settings)
+    }
+
+    /// The windows open now, with their titles scrambled.
+    fn windows(&self) -> Vec<WindowState> {
+        self.titles.scramble(platform::windows())
     }
 
     fn note(&self, event: impl Into<String>) {
@@ -197,6 +220,7 @@ impl Engine {
             .is_none_or(|at| at.elapsed() >= Duration::from_secs(settings.snapshot_interval_secs));
         drop(t);
         if due {
+            lock(&self.store).touch(&key, now_secs());
             if let Err(e) = self.snapshot(false) {
                 log::debug!("snapshot skipped: {e}");
             }
@@ -213,7 +237,7 @@ impl Engine {
             let mut t = lock(&self.track);
             t.last_snapshot = Some(Instant::now());
             if displays.is_empty() || key != t.key || t.changed_at.is_some() {
-                return Err("Displays are changing; try again in a moment".into());
+                return Err(CHANGING.into());
             }
         }
         if !manual && lock(&self.store).get(&key).is_some_and(|l| l.pinned) {
@@ -221,7 +245,7 @@ impl Engine {
         }
 
         let settings = self.settings();
-        let mut windows = platform::windows();
+        let mut windows = self.windows();
         if let Some(saved) = lock(&self.store).get(&key) {
             windows.extend(keep_out_of_sight(
                 &saved.windows,
@@ -251,10 +275,11 @@ impl Engine {
             display_count: displays.len(),
             key,
             saved_at: now_secs(),
+            last_used: now_secs(),
             pinned: false,
             windows,
             icons,
-        });
+        })?;
         if manual {
             self.note(format!("Saved {count} windows"));
         } else if changed {
@@ -266,6 +291,13 @@ impl Engine {
     /// Restores the saved layout for the current display setup.
     pub fn restore_now(&self) -> Result<RestoreReport, String> {
         let key = display_key(&platform::displays());
+        {
+            // Mid-change, positions would be for screens that are still moving.
+            let t = lock(&self.track);
+            if key != t.key || t.changed_at.is_some() {
+                return Err(CHANGING.into());
+            }
+        }
         let layout = lock(&self.store)
             .get(&key)
             .cloned()
@@ -278,7 +310,7 @@ impl Engine {
     fn restore(&self, layout: &Layout) -> RestoreReport {
         let _busy = lock(&self.busy);
         let mut report = RestoreReport::default();
-        let current = platform::windows();
+        let current = self.windows();
         let pairs = pair_windows(&layout.windows, &current);
         report.missing = layout.windows.len() - pairs.len();
 
@@ -306,7 +338,7 @@ impl Engine {
             match platform::apply(target, now) {
                 Ok(()) => moved.push((target, now.id)),
                 Err(e) => {
-                    log::warn!("could not move {} '{}': {e}", now.app, now.title);
+                    log::warn!("could not move {}: {e}", app_name(&now.app));
                     report.failed += 1;
                 }
             }
@@ -316,7 +348,7 @@ impl Engine {
         // displays finish arranging). Check once more and retry stragglers.
         if !moved.is_empty() {
             std::thread::sleep(RETRY_DELAY);
-            let after = platform::windows();
+            let after = self.windows();
             for (target, id) in moved {
                 match after.iter().find(|w| w.id == id) {
                     Some(now) if !target.same_place(now) => {
@@ -376,7 +408,7 @@ impl Engine {
                 *late = None;
                 return;
             }
-            let placed = watch.observe(&platform::windows(), now);
+            let placed = watch.observe(&self.windows(), now);
             if watch.finished(now) {
                 *late = None;
             }
@@ -388,12 +420,12 @@ impl Engine {
                 continue;
             }
             if let Err(e) = platform::apply(&target, &window) {
-                log::warn!("could not place {} '{}': {e}", window.app, window.title);
+                log::warn!("could not place {}: {e}", app_name(&window.app));
                 continue;
             }
             // Apps that are still starting up sometimes move themselves once more.
             std::thread::sleep(RETRY_DELAY);
-            if let Some(now) = platform::windows().iter().find(|w| w.id == window.id) {
+            if let Some(now) = self.windows().iter().find(|w| w.id == window.id) {
                 if !target.same_place(now) {
                     let _ = platform::apply(&target, now);
                 }
@@ -406,7 +438,7 @@ impl Engine {
     }
 
     pub fn set_pinned(&self, key: &str, pinned: bool) -> bool {
-        lock(&self.store).set_pinned(key, pinned)
+        lock(&self.store).set_pinned(key, pinned, now_secs())
     }
 
     pub fn forget(&self, key: &str) -> bool {
@@ -415,7 +447,12 @@ impl Engine {
 
     pub fn status(&self) -> Status {
         let t = lock(&self.track);
-        let layouts = lock(&self.store)
+        let store = lock(&self.store);
+        let problem = match store.problem() {
+            Some(problem) => Some(problem.to_string()),
+            None => lock(&self.settings_problem).clone(),
+        };
+        let layouts = store
             .all()
             .map(|l| LayoutSummary {
                 key: l.key.clone(),
@@ -434,6 +471,7 @@ impl Engine {
             current_label: t.label.clone(),
             last_event: t.last_event.clone(),
             last_event_at: t.last_event_at,
+            problem,
             layouts,
         }
     }

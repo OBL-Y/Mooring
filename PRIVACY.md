@@ -6,8 +6,9 @@ Mooring doesn't collect, send or sell any personal data. It has no analytics, no
 
 Mooring keeps everything it needs locally, in your user folder:
 
-- **Saved layouts** (`layouts.json`): for each display setup, the position, size and state of your app windows, along with each window's app name, title and window type. Titles can include things like document names or web page titles.
+- **Saved layouts** (`layouts.json`): for each display setup, the position, size and state of your app windows, along with each window's app name and window type. Window titles can be private, so Mooring keeps only a scrambled fingerprint of each one, enough to recognise the same window again. The fingerprint can't be turned back into the title. On Windows, the names and positions of your desktop icons are saved too. Layouts you haven't used for six months are forgotten, unless you've locked them.
 - **Settings** (`settings.json`).
+- **Title key** (`title-key`): a random number used to scramble window titles. It's never included in Export Diagnostics.
 - **Logs**: what Mooring did and when, for troubleshooting.
 
 | | Windows | macOS |
@@ -17,7 +18,7 @@ Mooring keeps everything it needs locally, in your user folder:
 
 None of this leaves your computer unless you send it to someone yourself. Uninstalling Mooring and deleting these folders removes it all.
 
-**Export Diagnostics** puts the logs, layouts and settings, plus your OS version and display setup, into a zip in your Downloads folder. It's only shared if you attach it somewhere, for example to a bug report. Because it includes window titles, check it before sharing.
+**Export Diagnostics** puts the logs, layouts and settings, plus your OS version and display setup, into a zip in your Downloads folder. It's only shared if you attach it somewhere, for example to a bug report. It lists the apps you had open, but leaves out window titles, desktop file names and your home folder's path.
 
 ## The one network connection: updates
 

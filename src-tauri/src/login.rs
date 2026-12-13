@@ -6,7 +6,7 @@
 //!
 //! (A launch agent bundled in the app and registered through `SMAppService` was
 //! tried in 0.1.0-beta.5. macOS didn't start it reliably for an app without an
-//! Apple developer team, so it's removed again on start.)
+//! Apple developer team.)
 
 use tauri::AppHandle;
 
@@ -18,11 +18,7 @@ mod imp {
     use super::*;
     use objc2_foundation::{NSString, NSURL};
     use objc2_service_management::{SMAppService, SMAppServiceStatus};
-    use tauri::Manager;
     use tauri_plugin_autostart::ManagerExt;
-
-    /// The bundled agent registered by 0.1.0-beta.5.
-    const BUNDLED_AGENT: &str = "io.github.obl-y.mooring.login.plist";
 
     fn plist_path(app: &AppHandle) -> Option<std::path::PathBuf> {
         let home = std::env::var_os("HOME")?;
@@ -67,32 +63,6 @@ mod imp {
     pub fn open_settings() {
         unsafe { SMAppService::openSystemSettingsLoginItems() };
     }
-
-    /// Removes the bundled agent that 0.1.0-beta.5 registered, keeping the
-    /// person's choice by turning on the usual login item instead.
-    pub fn migrate(app: &AppHandle) {
-        let agent =
-            unsafe { SMAppService::agentServiceWithPlistName(&NSString::from_str(BUNDLED_AGENT)) };
-        let status = unsafe { agent.status() };
-        if status != SMAppServiceStatus::Enabled && status != SMAppServiceStatus::RequiresApproval {
-            return;
-        }
-        log::info!("removing the bundled login item from an earlier test version");
-        if let Err(e) = unsafe { agent.unregisterAndReturnError() } {
-            log::warn!(
-                "could not remove bundled login item: {}",
-                e.localizedDescription()
-            );
-        }
-        if !is_enabled(app) {
-            if let Err(e) = set(app, true) {
-                log::warn!("could not turn on login item: {e}");
-            }
-        }
-        if let Ok(dir) = app.path().app_data_dir() {
-            let _ = std::fs::remove_file(dir.join("login-item"));
-        }
-    }
 }
 
 #[cfg(windows)]
@@ -119,8 +89,6 @@ mod imp {
     }
 
     pub fn open_settings() {}
-
-    pub fn migrate(_app: &AppHandle) {}
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
@@ -140,8 +108,6 @@ mod imp {
     }
 
     pub fn open_settings() {}
-
-    pub fn migrate(_app: &AppHandle) {}
 }
 
-pub use imp::{is_enabled, migrate, needs_approval, open_settings, set};
+pub use imp::{is_enabled, needs_approval, open_settings, set};
