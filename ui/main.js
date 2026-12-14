@@ -16,6 +16,14 @@ function showMessage(text) {
   $("event").textContent = text;
 }
 
+// The result of something just clicked stays up for a moment, so the regular
+// status line doesn't replace it before it can be read.
+let holdMessageUntil = 0;
+function showResult(text) {
+  showMessage(text);
+  holdMessageUntil = Date.now() + 8000;
+}
+
 async function loadSettings() {
   settings = await invoke("get_settings");
   for (const f of fields) {
@@ -35,7 +43,7 @@ async function saveSettings() {
   try {
     settings = await invoke("update_settings", { view: next });
   } catch (e) {
-    showMessage(`Couldn't save settings: ${e}`);
+    showResult(`Couldn't save settings: ${e}`);
     await loadSettings();
   }
 }
@@ -114,7 +122,7 @@ async function installUpdate() {
   try {
     await invoke("install_update");
   } catch (e) {
-    showMessage(String(e));
+    showResult(String(e));
   }
   renderUpdate(await invoke("get_update"));
 }
@@ -133,7 +141,7 @@ async function refresh() {
     $("stacking-hint").textContent =
       "Also put back which window was in front of which. Each app comes forward briefly, so the screen may flicker.";
   }
-  if (status.last_event) {
+  if (status.last_event && Date.now() >= holdMessageUntil) {
     showMessage(`${status.last_event} · ${timeAgo(status.last_event_at)}`);
   }
 
@@ -154,9 +162,9 @@ async function refresh() {
 async function run(button, command, done) {
   button.disabled = true;
   try {
-    showMessage(done(await invoke(command)));
+    showResult(done(await invoke(command)));
   } catch (e) {
-    showMessage(String(e));
+    showResult(String(e));
   } finally {
     button.disabled = false;
     refresh();
