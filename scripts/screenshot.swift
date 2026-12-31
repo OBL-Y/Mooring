@@ -29,7 +29,7 @@ const data = {
         window_count: 6, icon_count: 22, saved_at: now - 2 * 86400, pinned: true },
     ],
   },
-  get_update: { current_version: "0.1.0", checking: false, installing: false, available_version: null,
+  get_update: { current_version: "0.1.3", checking: false, installing: false, available_version: null,
                 checked_at: now - 2 * 3600, error: null },
 };
 window.__TAURI__ = {

@@ -84,4 +84,4 @@ Each phase needs real setups on both systems: dock and undock, reboot, and ideal
 
 ## Release
 
-Phases 1 and 2 together as **v0.2.0**, after v0.1.1 has tested the release pipeline.
+Phases 1 and 2 together as **v0.2.0**.

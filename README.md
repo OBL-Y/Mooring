@@ -16,17 +16,19 @@ Mooring is a free, open-source app for **Windows and macOS** that puts your wind
 
 ## The problem
 
-When you undock a laptop, the OS piles every window onto the laptop screen. When you dock again, they stay there, and you drag them back by hand. Windows 11 tries to remember positions, but it doesn't always work. macOS doesn't try at all.
+When you undock a laptop, the OS piles every window onto the laptop screen. When you dock again, they stay there, and you drag them back by hand. Windows 11 and macOS both try to put windows back, but it doesn't always work, especially with a different dock, port or mix of screens.
 
 ## What Mooring does
 
 - Runs in the system tray (Windows) or menu bar (macOS).
 - Every few seconds, saves the position, size and state (normal, maximized or minimized) of every app window, filed under the current set of screens. Each display setup gets its own saved layout, such as "desk with two monitors", "laptop only" or "meeting room TV".
 - When screens are added or removed, it stops saving, waits for them to settle, and moves every window back to where it was the last time you used that setup. Apps you open in the next half hour go back to their saved spot too.
+- Puts windows back in front-to-back order too, and handles windows on other virtual desktops and Spaces (see [Known limits](#known-limits)).
 - On Windows, it also saves and restores desktop icon positions.
 - Lets you **lock** a layout so the automatic saving won't change it.
 - Keeps itself up to date. It checks for a new version when it starts and once a day, and you can check any time from Settings or the tray menu. Updates install only when you click **Install and Restart**.
-- Installs with a normal installer. On Windows you can install just for yourself (no admin rights) or for everyone (admin). It adds a Start menu entry and a desktop shortcut, and runs at startup. Startup can be turned off at any time.
+- Keeps your data to yourself. Everything stays on your computer, and window titles are only saved in scrambled form. See [Privacy](#privacy).
+- Installs with a normal installer or a package manager. On Windows you can install just for yourself (no admin rights) or for everyone (admin). It adds a Start menu entry and a desktop shortcut, and runs at startup. Startup can be turned off at any time.
 
 <p align="center">
   <picture>
@@ -37,7 +39,10 @@ When you undock a laptop, the OS piles every window onto the laptop screen. When
 
 ## Roadmap
 
-- [ ] **Linux** support (X11 first).
+- [ ] **Wallpapers:** keep each screen's own picture through redocks and reboots ([#4](https://github.com/OBL-Y/Mooring/issues/4)).
+- [ ] **Linux** support, X11 first ([#17](https://github.com/OBL-Y/Mooring/issues/17)).
+
+Want to help with one of these, or test it? Say so on the issue.
 
 ## Install
 
@@ -45,7 +50,7 @@ Download the installer for your system from the [latest release](https://github.
 
 Or install with a package manager:
 
-**Windows** (once it's accepted into winget):
+**Windows:**
 
 ```bash
 winget install OBL-Y.Mooring
@@ -67,7 +72,7 @@ brew install --cask obl-y/mooring/mooring
 
 ### Windows
 
-1. Run `Mooring_x.y.z_x64-setup.exe`.
+1. Run `Mooring_x.y.z_x64-setup.exe`. The installer isn't code-signed yet, so SmartScreen may warn you: click **More info › Run anyway**.
 2. If Windows asks whether to let the installer make changes, choose **Yes** to get a choice between **Only for me** (installs to `%LOCALAPPDATA%\Programs\Mooring`) and **Anyone who uses this computer** (installs to `C:\Program Files\Mooring`). If you choose **No**, or your account isn't an administrator, that page is skipped and Mooring installs just for you, with no admin rights needed. To install for everyone from a standard account, right-click the installer › **Run as administrator**.
 3. On the last page, leave **Create desktop shortcut** ticked if you want one.
 
@@ -120,7 +125,7 @@ Mooring is a [Tauri 2](https://v2.tauri.app) app: a Rust back end, a small HTML/
 1. **Watch the screens.** Once a second, Mooring reads the list of connected screens and builds a fingerprint from each screen's hardware id and position. Each fingerprint is one "display setup".
 2. **Save.** While the setup is unchanged, it saves every app window's position, size and state every 5 seconds. Windows are only written to disk when something actually moved.
 3. **Notice a change.** When the fingerprint changes, saving stops immediately, so the windows the OS just shuffled don't overwrite the good layout.
-4. **Restore.** After the settle delay, it matches saved windows to open windows: by window id first, then by app and title, then by app. (Titles are only ever saved as scrambled fingerprints.) It moves each one, waits a moment, and retries any that didn't land.
+4. **Restore.** After a short wait for the screens to settle, it matches saved windows to open windows: by window id first, then by app and title, then by app. (Titles are only ever saved as scrambled fingerprints.) It moves each one, waits a moment, and retries any that didn't land.
 
 How each OS does it:
 
@@ -139,22 +144,28 @@ src-tauri/
   src/
     lib.rs             App start-up, tray menu, commands used by the Settings window
     engine.rs          Watch / save / restore loop
+    late.rs            Placing windows of apps opened after a restore
     model.rs           Data types, display fingerprint, window matching (+ unit tests)
     store.rs           Saved layouts (layouts.json)
     files.rs           Safe reading and writing of Mooring's JSON files
     titles.rs          Scrambles window titles before they're saved
     settings.rs        Settings (settings.json)
+    login.rs           Starting at sign-in
+    updater.rs         Checking for and installing updates
+    diagnostics.rs     Export Diagnostics
     platform/
       windows.rs       Win32 + desktop icons
       macos.rs         CoreGraphics + Accessibility
   tauri.conf.json      App and installer configuration
   windows/hooks.nsh    Extra Windows installer/uninstaller steps
+  deny.toml            What the weekly dependency check looks at
 ui/                    Settings window (plain HTML, CSS, JS, no build step)
 scripts/make-icon.swift  Draws the app and tray icons
 scripts/screenshot.swift Renders the Settings screenshots in docs/images
 scripts/update-links.py  Points a release's update file at normal download links
 scripts/winget-manifests.sh, homebrew-cask.sh  Package manager files for a release (see packaging/README.md)
-.github/workflows/     CI (tests on both OSes) and Release (builds installers)
+.github/workflows/     CI (tests on both OSes), Release (builds installers), Publish (winget and
+                       Homebrew) and Audit (known vulnerabilities in dependencies)
 ```
 
 ## Contributing
@@ -167,7 +178,7 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 
 ## Support Mooring
 
-Mooring is free and always will be. If it saves you dragging windows around every morning, you can say thanks with a coffee. It helps cover the time spent testing on real docks and, one day, the cost of signing the installers.
+Mooring is free and always will be. If it saves you dragging windows around every morning, you can say thanks with a coffee. It helps cover the time spent testing on real docks and, one day, the cost of an Apple Developer ID.
 
 <a href="https://buymeacoffee.com/obly"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="50"></a>
 
@@ -181,7 +192,7 @@ For maintainers:
 2. Commit and push to `main`, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`. A tag on a commit that isn't on `main` is refused.
 3. On the **Actions** tab, open the Release run and approve it (**Review deployments** › **release**). The signing keys can't be used until you do, so check that the tag is one you made.
 4. The **Release** workflow builds the Windows installer and a universal macOS DMG and attaches them to a **draft** release.
-5. Download and test both installers, then publish the release.
+5. Download and test both installers, then publish the release. That offers the update to everyone, updates the Homebrew tap, and opens a pull request for winget.
 
 For test builds, use a tag with a suffix, such as `v0.1.0-beta.1`. These are published straight away as a **pre-release**, so testers can download the installers without signing in.
 
@@ -205,8 +216,9 @@ Mooring collects no personal data: no analytics, no tracking, no accounts. Its l
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
-- **Windows** installers are signed through SignPath Foundation, starting with the first release after the project's approval. Earlier releases are unsigned.
-- **macOS** builds are signed with the project's own certificate ("Mooring Code Signing"); see [Releasing](#releasing).
+- **Windows** installers will be signed through SignPath Foundation, starting with the first release after the project's approval. Until then they're unsigned, so SmartScreen may warn about them.
+- **macOS** builds are signed with the project's own certificate ("Mooring Code Signing"), not an Apple one, so the first install needs **Open Anyway**; see [Releasing](#releasing).
+- **Updates** on both systems are signed with the project's own key, and Mooring refuses any update that isn't.
 
 How releases are made:
 

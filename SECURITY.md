@@ -29,5 +29,6 @@ in scope, for example:
 - anything in the installers or the release process that could let someone
   ship a modified Mooring.
 
-Unsigned installers (SmartScreen and Gatekeeper warnings) are a known gap, not a
-vulnerability; the README's install steps explain them.
+The SmartScreen and Gatekeeper warnings on a first install are a known gap, not a
+vulnerability; the README's install steps explain them. Updates are always signed
+with the project's own key.

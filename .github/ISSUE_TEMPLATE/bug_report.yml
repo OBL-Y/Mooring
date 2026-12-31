@@ -31,8 +31,8 @@ body:
     id: mooring-version
     attributes:
       label: Mooring version
-      description: The release you installed, from the Releases page or the installer's file name.
-      placeholder: "v0.1.0-beta.3"
+      description: In Mooring's Settings, under Updates.
+      placeholder: "0.1.3"
     validations:
       required: true
 

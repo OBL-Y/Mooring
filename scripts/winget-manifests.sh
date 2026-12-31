@@ -38,6 +38,8 @@ InstallModes:
   - silent
   - silentWithProgress
 UpgradeBehavior: install
+# The installed app's key in Windows' list of apps, so winget recognises it.
+ProductCode: Mooring
 Installers:
   - Architecture: x64
     InstallerUrl: $url
@@ -55,6 +57,7 @@ Publisher: OBL-Y
 PublisherUrl: https://github.com/OBL-Y
 PublisherSupportUrl: https://github.com/OBL-Y/Mooring/issues
 PackageName: Mooring
+PrivacyUrl: https://github.com/OBL-Y/Mooring/blob/main/PRIVACY.md
 PackageUrl: https://github.com/OBL-Y/Mooring
 License: MIT
 LicenseUrl: https://github.com/OBL-Y/Mooring/blob/main/LICENSE

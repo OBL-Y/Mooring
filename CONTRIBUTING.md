@@ -10,7 +10,7 @@ The most useful thing right now is testing on real hardware. Try Mooring with yo
 
 [Open a bug report](https://github.com/OBL-Y/Mooring/issues/new?template=bug_report.yml). The form asks for:
 
-- **Your system:** Windows 10, Windows 11, or the macOS version, plus the Mooring version (from the release you installed).
+- **Your system:** Windows 10, Windows 11, or the macOS version, plus the Mooring version (in Settings, under Updates).
 - **Your screens:** the laptop screen and each monitor, with resolution and scaling (for example "laptop 1920×1200 at 150%, two 2560×1440 at 100% over USB-C dock").
 - **What you did:** for example "undocked, closed the lid, redocked an hour later".
 - **What happened, and what you expected.** Which windows went to the wrong place, if any.
@@ -93,7 +93,7 @@ npm run screenshots
 
 1. Fork the repo and create a branch from `main`.
 2. Keep each PR to one change, and say in the description what you tested and on which OS and monitor setup.
-3. CI runs the formatting check, clippy and the tests on both Windows and macOS. Please make sure it's green.
+3. CI runs the formatting check, clippy and the tests on both Windows and macOS, and checks changed dependencies for known vulnerabilities. On pull requests from outside the team, a maintainer has to start it. Please make sure it's green.
 
 Code that only runs on one OS lives in `src-tauri/src/platform/`. If you change one platform's behaviour, check whether the other needs the same change, or say in the PR that it doesn't.
 

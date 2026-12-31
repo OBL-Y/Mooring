@@ -92,6 +92,18 @@ mod tests {
         );
     }
 
+    /// Saved layouts hold these, so they must come out the same in every version.
+    #[test]
+    fn fingerprints_never_change() {
+        let titles = Titles {
+            key: std::array::from_fn(|i| i as u8),
+        };
+        assert_eq!(
+            titles.fingerprint("Inbox — Kevin"),
+            "t1:b046e8b29eedf654f9572fa5a2cf6516"
+        );
+    }
+
     #[test]
     fn each_computer_has_its_own_fingerprints() {
         let (a, b) = (TestDir::new(), TestDir::new());

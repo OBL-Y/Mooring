@@ -4,9 +4,11 @@ Mooring is published to **winget** (Windows) and to its own **Homebrew tap**
 (macOS). Both pull the installers from a GitHub release, so they need the repo
 to be public and a published (not pre-release) version.
 
-After the one-time setup below, the **Publish to package managers** workflow
-(`.github/workflows/publish.yml`) sends every new release to both on its own.
-Each half does nothing until its token secret is set.
+Both are set up. The **Publish to package managers** workflow
+(`.github/workflows/publish.yml`) sends every new release to both on its own,
+using the repository secrets `WINGET_TOKEN` and `HOMEBREW_TAP_TOKEN`. Each half
+does nothing if its secret is missing. The setup steps are kept here in case
+they're needed again.
 
 ## winget
 
@@ -16,9 +18,20 @@ Package ID: `OBL-Y.Mooring`. People install it with:
 winget install OBL-Y.Mooring
 ```
 
-**First version (by hand).** winget's automation can only update a package
-that's already in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs),
-so the first one is a pull request:
+Accepted into winget on 28 December 2026
+([pull request](https://github.com/microsoft/winget-pkgs/pull/470801)). Each new
+version still gets Microsoft's automatic checks and a reviewer, so it can reach
+winget later than everywhere else.
+
+**Changing the listing.** The automation carries the previous version's details
+forward and only updates the version, link and checksum. To change anything else
+(description, links, tags), edit `scripts/winget-manifests.sh`, run it for the
+release, and put its files in the pull request.
+
+**How the first version was submitted (by hand).** The automation can only update
+a package that's already in
+[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), so the first
+one is a pull request:
 
 1. Publish the release, e.g. `v0.1.0`.
 2. Write the manifests: `scripts/winget-manifests.sh v0.1.0`. They land in
@@ -27,15 +40,14 @@ so the first one is a pull request:
    and `winget install --manifest packaging\out\manifests\o\OBL-Y\Mooring\0.1.0`.
 4. Fork `microsoft/winget-pkgs` to the OBL-Y account, copy the `manifests`
    folder into the fork, and open a pull request. Microsoft's checks and a
-   reviewer handle it from there; it usually takes a day or two.
+   reviewer handle it from there. A first submission can wait weeks for a reviewer.
 
-**Later versions (automatic).** Once the first version is merged:
+**The token for later versions:**
 
 1. Create a classic personal access token with the `public_repo` scope.
 2. Add it to this repo as the secret `WINGET_TOKEN`.
 
-From then on, publishing a release opens the winget pull request for you, from
-the OBL-Y fork.
+With it, publishing a release opens the winget pull request from the OBL-Y fork.
 
 ## Homebrew
 
